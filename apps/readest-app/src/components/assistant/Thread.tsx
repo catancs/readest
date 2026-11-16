@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type FC } from 'react';
+import { useEffect, useRef, type FC, type ReactNode } from 'react';
 import {
   ActionBarPrimitive,
   AssistantIf,
@@ -44,6 +44,10 @@ interface ThreadProps {
   onResetIndex?: () => void;
   isLoadingHistory?: boolean;
   hasActiveConversation?: boolean;
+  /** Extra buttons rendered in the composer action row. */
+  extraActions?: ReactNode;
+  /** Transient status line rendered above the composer. */
+  statusText?: string;
 }
 
 const LoadingOverlay: FC<{ isVisible: boolean }> = ({ isVisible }) => {
@@ -108,6 +112,8 @@ export const Thread: FC<ThreadProps> = ({
   onResetIndex,
   isLoadingHistory = false,
   hasActiveConversation = false,
+  extraActions,
+  statusText,
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const isInitialMount = useRef(true);
@@ -174,7 +180,12 @@ export const Thread: FC<ThreadProps> = ({
             <p className='text-base-content/60 mb-4 text-xs'>
               Get answers based on the book content
             </p>
-            <Composer onClear={onClear} onResetIndex={onResetIndex} />
+            <Composer
+              onClear={onClear}
+              onResetIndex={onResetIndex}
+              extraActions={extraActions}
+              statusText={statusText}
+            />
           </div>
         </ThreadPrimitive.Empty>
       )}
@@ -212,7 +223,12 @@ export const Thread: FC<ThreadProps> = ({
           <ScrollToBottomButton />
         </div>
 
-        <Composer onClear={onClear} onResetIndex={onResetIndex} />
+        <Composer
+          onClear={onClear}
+          onResetIndex={onResetIndex}
+          extraActions={extraActions}
+          statusText={statusText}
+        />
       </AssistantIf>
     </ThreadPrimitive.Root>
   );
@@ -221,9 +237,11 @@ export const Thread: FC<ThreadProps> = ({
 interface ComposerProps {
   onClear?: () => void;
   onResetIndex?: () => void;
+  extraActions?: ReactNode;
+  statusText?: string;
 }
 
-const Composer: FC<ComposerProps> = ({ onClear, onResetIndex }) => {
+const Composer: FC<ComposerProps> = ({ onClear, onResetIndex, extraActions, statusText }) => {
   const isEmpty = useAssistantState((s) => s.composer.isEmpty);
   const isRunning = useAssistantState((s) => s.thread.isRunning);
 
@@ -233,6 +251,11 @@ const Composer: FC<ComposerProps> = ({ onClear, onResetIndex }) => {
       data-empty={isEmpty}
       data-running={isRunning}
     >
+      {statusText && (
+        <p className='text-base-content/60 mb-1 px-2 text-xs' role='status'>
+          {statusText}
+        </p>
+      )}
       <div className='bg-base-200 ring-base-content/10 focus-within:ring-base-content/20 overflow-hidden rounded-2xl shadow-xs ring-1 ring-inset transition-all duration-200'>
         <div className='flex items-end gap-0.5 p-1.5'>
           {onClear && (
@@ -258,7 +281,10 @@ const Composer: FC<ComposerProps> = ({ onClear, onResetIndex }) => {
             </button>
           )}
 
+          {extraActions}
+
           <ComposerPrimitive.Input
+            data-composer-input
             placeholder='Ask about this book...'
             rows={1}
             className='text-base-content placeholder:text-base-content/40 my-1 h-5 max-h-[200px] min-w-0 flex-1 resize-none bg-transparent text-sm leading-5 outline-hidden'

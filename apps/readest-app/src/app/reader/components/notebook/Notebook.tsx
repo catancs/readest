@@ -269,7 +269,15 @@ const Notebook: React.FC = () => {
         </div>
         {notebookActiveTab === 'ai' ? (
           <div className='flex min-h-0 flex-1 flex-col'>
-            <AIAssistant key={activeConversationId ?? 'new'} bookKey={sideBarBookKey} />
+            {/* Claude Code switches conversations itself so creating one mid-turn keeps the stream. */}
+            <AIAssistant
+              key={
+                settings?.aiSettings?.provider === 'claude-code'
+                  ? 'claude-code'
+                  : (activeConversationId ?? 'new')
+              }
+              bookKey={sideBarBookKey}
+            />
           </div>
         ) : (
           <NotebookEditor

@@ -30,6 +30,7 @@ import { useEnv } from '@/context/EnvContext';
 import { isTauriAppPlatform } from '@/services/environment';
 import type { AppService } from '@/types/system';
 import { ReedyAssistant } from '@/services/reedy/ui/ReedyAssistant';
+import ClaudeCodeAssistant from './ClaudeCodeAssistant';
 import type { ReadingContextSnapshot } from '@/services/reedy/tools/builtins/types';
 
 import { Button } from '@/components/ui/button';
@@ -38,7 +39,7 @@ import { Thread } from '@/components/assistant/Thread';
 
 // Helper function to convert AIMessage array to ExportedMessageRepository format
 // Each message needs to be wrapped with { message, parentId } structure
-function convertToExportedMessages(
+export function convertToExportedMessages(
   aiMessages: AIMessage[],
 ): { message: ThreadMessage; parentId: string | null }[] {
   return aiMessages.map((msg, idx) => {
@@ -292,6 +293,14 @@ const AIAssistant = ({ bookKey }: AIAssistantProps) => {
   const { settings } = useSettingsStore();
   const getBookData = useBookDataStore((s) => s.getBookData);
   const bookData = getBookData(bookKey);
+
+  if (
+    settings?.aiSettings?.enabled &&
+    settings.aiSettings.provider === 'claude-code' &&
+    isTauriAppPlatform() &&
+    !appService?.isMobile
+  )
+    return <ClaudeCodeAssistant bookKey={bookKey} />;
 
   const reedyRuntime = settings?.aiSettings?.reedy?.runtime ?? 'mvp';
   const useAgentRuntime =
