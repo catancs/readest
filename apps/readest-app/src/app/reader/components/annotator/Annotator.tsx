@@ -36,6 +36,7 @@ import { useRendererInputListeners } from '../../hooks/useRendererInputListeners
 import { useBookOrbitNotesSync } from '../../hooks/useBookOrbitNotesSync';
 import { useGrimmoryNotesSync } from '../../hooks/useGrimmoryNotesSync';
 import { useNotesSync } from '../../hooks/useNotesSync';
+import { useClaudeChatOpeners } from '../../hooks/useClaudeChatOpeners';
 import { useReadwiseSync } from '../../hooks/useReadwiseSync';
 import { useHardcoverSync } from '../../hooks/useHardcoverSync';
 import { usePageboundSync } from '../../hooks/usePageboundSync';
@@ -363,7 +364,11 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const globalToggleActive = !!currentAnnotation?.global;
   const annotPopupMaxWidth = Math.min(useResponsiveSize(300), maxWidth);
   const annotPopupToolSize = useResponsiveSize(44);
-  const toolbarToolTypes = getToolbarToolTypes(viewSettings.annotationToolbarItems, canShare);
+  // Personal fork: translation and read-aloud are not offered on selection.
+  const toolbarToolTypes = getToolbarToolTypes(
+    viewSettings.annotationToolbarItems,
+    canShare,
+  ).filter((type) => type !== 'translate' && type !== 'tts');
   const highlightOptionsGap = toolbarToolTypes.length <= 4 ? 4 : 8;
   // Three 30px styles, a four- or five-color pill (100px or 122px), and three gaps;
   // the global toggle adds a 30px button and a gap. Keep in sync with HighlightOptions.
@@ -1974,6 +1979,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
   const claudeAskEnabled = isClaudeCodeChatActive(settings.aiSettings, !!appService?.isMobile);
 
+  const claudeChatOpeners = useClaudeChatOpeners();
   const handleAskClaude = () => {
     if (!claudeAskEnabled || !selection || !selection.text) return;
     openClaudeAsk(
@@ -1982,12 +1988,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         text: selection.text,
         sectionIndex: getBookProgress(bookKey)?.section?.current ?? 0,
       },
-      {
-        setPending: useClaudeAskStore.getState().setPending,
-        setSideBarBookKey: useSidebarStore.getState().setSideBarBookKey,
-        setNotebookActiveTab,
-        setNotebookVisible,
-      },
+      { setPending: useClaudeAskStore.getState().setPending, ...claudeChatOpeners },
     );
     handleDismissPopupAndSelection();
   };

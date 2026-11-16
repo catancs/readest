@@ -80,6 +80,8 @@ export interface ClaudeAskOpeners {
   setSideBarBookKey: (key: string) => void;
   setNotebookActiveTab: (tab: NotebookTab) => void;
   setNotebookVisible: (visible: boolean) => void;
+  /** Dock the notebook beside the book so the chat never covers the text. */
+  pinNotebook: () => void;
 }
 
 /**
@@ -91,5 +93,30 @@ export function openClaudeAsk(ask: ClaudeAskPending, openers: ClaudeAskOpeners):
   openers.setPending(ask);
   openers.setSideBarBookKey(ask.bookKey);
   openers.setNotebookActiveTab('ai');
+  openers.pinNotebook();
+  openers.setNotebookVisible(true);
+}
+
+export interface ClaudeChatView {
+  isNotebookVisible: boolean;
+  notebookActiveTab: NotebookTab;
+  sideBarBookKey: string | null;
+}
+
+/** Header button: open the docked AI chat for this book, or close it if it is showing. */
+export function toggleClaudeChat(
+  bookKey: string,
+  view: ClaudeChatView,
+  openers: Omit<ClaudeAskOpeners, 'setPending'>,
+): void {
+  const showing =
+    view.isNotebookVisible && view.notebookActiveTab === 'ai' && view.sideBarBookKey === bookKey;
+  if (showing) {
+    openers.setNotebookVisible(false);
+    return;
+  }
+  openers.setSideBarBookKey(bookKey);
+  openers.setNotebookActiveTab('ai');
+  openers.pinNotebook();
   openers.setNotebookVisible(true);
 }

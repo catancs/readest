@@ -10,6 +10,7 @@ import {
   isClaudeCodeChatActive,
   nextThreadKey,
   openClaudeAsk,
+  toggleClaudeChat,
   type ThreadKeyState,
 } from '@/services/claudeCode/panel';
 import type { AIConversation, AISettings } from '@/services/ai/types';
@@ -79,9 +80,55 @@ describe('openClaudeAsk', () => {
         setSideBarBookKey: (key) => calls.push(`sidebar:${key}`),
         setNotebookActiveTab: (tab) => calls.push(`tab:${tab}`),
         setNotebookVisible: (visible) => calls.push(`visible:${visible}`),
+        pinNotebook: () => calls.push('pin'),
       },
     );
-    expect(calls).toEqual(['pending:pane-2:t:4', 'sidebar:pane-2', 'tab:ai', 'visible:true']);
+    expect(calls).toEqual([
+      'pending:pane-2:t:4',
+      'sidebar:pane-2',
+      'tab:ai',
+      'pin',
+      'visible:true',
+    ]);
+  });
+});
+
+describe('toggleClaudeChat', () => {
+  const record = (calls: string[]) => ({
+    setSideBarBookKey: (key: string) => calls.push(`sidebar:${key}`),
+    setNotebookActiveTab: (tab: string) => calls.push(`tab:${tab}`),
+    setNotebookVisible: (visible: boolean) => calls.push(`visible:${visible}`),
+    pinNotebook: () => calls.push('pin'),
+  });
+
+  it('opens the AI tab docked beside the book', () => {
+    const calls: string[] = [];
+    toggleClaudeChat(
+      'b1',
+      { isNotebookVisible: false, notebookActiveTab: 'notes', sideBarBookKey: 'b1' },
+      record(calls),
+    );
+    expect(calls).toEqual(['sidebar:b1', 'tab:ai', 'pin', 'visible:true']);
+  });
+
+  it('closes the chat when it is already open for this book', () => {
+    const calls: string[] = [];
+    toggleClaudeChat(
+      'b1',
+      { isNotebookVisible: true, notebookActiveTab: 'ai', sideBarBookKey: 'b1' },
+      record(calls),
+    );
+    expect(calls).toEqual(['visible:false']);
+  });
+
+  it('switches to the AI tab when the notebook shows notes', () => {
+    const calls: string[] = [];
+    toggleClaudeChat(
+      'b1',
+      { isNotebookVisible: true, notebookActiveTab: 'notes', sideBarBookKey: 'b1' },
+      record(calls),
+    );
+    expect(calls).toEqual(['sidebar:b1', 'tab:ai', 'pin', 'visible:true']);
   });
 });
 

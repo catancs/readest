@@ -86,15 +86,14 @@ vi.mock('@/utils/insets', () => ({
   getHeaderTriggerHeight: () => 0,
   getHorizontalInsetStyle: () => ({}),
 }));
-vi.mock('@/app/reader/components/BookmarkToggler', () => ({
+vi.mock('@/app/reader/components/NotebookToggler', () => ({
   default: () => {
     counts.renders++;
     return null;
   },
 }));
 vi.mock('@/app/reader/components/SidebarToggler', () => ({ default: () => null }));
-vi.mock('@/app/reader/components/NotebookToggler', () => ({ default: () => null }));
-vi.mock('@/app/reader/components/TranslationToggler', () => ({ default: () => null }));
+vi.mock('@/app/reader/components/ClaudeChatToggler', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/DuoBookModeToggler', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/ViewMenu', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/SyncInfoDialog', () => ({ default: () => null }));
