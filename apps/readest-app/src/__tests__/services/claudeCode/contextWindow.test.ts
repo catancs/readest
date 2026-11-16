@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildContextBlock, findAnchorPage } from '@/services/claudeCode/contextWindow';
+import {
+  buildContextBlock,
+  findAnchorPage,
+  sectionFractionOfRange,
+} from '@/services/claudeCode/contextWindow';
 import { splitSectionIntoPages } from '@/services/claudeCode/bookText';
 import type { BookPage } from '@/services/claudeCode/types';
 
@@ -66,6 +70,25 @@ describe('findAnchorPage', () => {
     });
     const body = block.slice(block.indexOf('=== Page 8'), block.indexOf('<<<SELECTED>>>'));
     expect(body.replace(/\s+/g, ' ')).toContain('alpha beta gamma');
+  });
+
+  it('without a selection match, picks the page at the reading fraction of the section', () => {
+    const chapter = [
+      mk(0, 0, 'intro'),
+      mk(1, 1, filler('a', 1500)),
+      mk(2, 1, filler('b', 1500)),
+      mk(3, 1, filler('c', 1500)),
+      mk(4, 1, filler('d', 500)),
+      mk(5, 2, 'next'),
+    ];
+    expect(findAnchorPage(chapter, 1, undefined, 0)).toBe(1);
+    expect(findAnchorPage(chapter, 1, undefined, 0.5)).toBe(2);
+    expect(findAnchorPage(chapter, 1, 'not anywhere', 0.8)).toBe(3);
+    expect(findAnchorPage(chapter, 1, undefined, 0.99)).toBe(4);
+    expect(findAnchorPage(chapter, 1, undefined, 1)).toBe(4);
+    expect(findAnchorPage(chapter, 1, undefined, Number.NaN)).toBe(1);
+    // A selection match still wins.
+    expect(findAnchorPage(chapter, 1, 'c c c', 0)).toBe(3);
   });
 
   it('returns 0 for an unknown section', () => {
@@ -160,5 +183,21 @@ describe('buildContextBlock', () => {
     expect(newlySent).toEqual([0, 1]);
     expect(block).toContain('=== Page 1 | Ch ===');
     expect(block).not.toContain('=== Page 3 |');
+  });
+});
+
+describe('sectionFractionOfRange', () => {
+  it('measures how far through the section text a range starts', () => {
+    const doc = document.implementation.createHTMLDocument('t');
+    doc.body.innerHTML = '<p>aaaaaaaaaa</p><p id="x">bbbbbbbbbb</p>';
+    const range = doc.createRange();
+    range.setStart(doc.getElementById('x')!.firstChild!, 5);
+    expect(sectionFractionOfRange(range)).toBeCloseTo(0.75);
+  });
+
+  it('is undefined without a usable range', () => {
+    expect(sectionFractionOfRange(undefined)).toBeUndefined();
+    const doc = document.implementation.createHTMLDocument('t');
+    expect(sectionFractionOfRange(doc.createRange())).toBeUndefined();
   });
 });

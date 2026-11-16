@@ -14,6 +14,8 @@ export interface ClaudeAdapterOptions {
   author: string;
   chapter: string;
   sectionIndex: number;
+  /** Reading position (0..1) within a reflowable section; anchors questions without a selection. */
+  getSectionFraction?: () => number | undefined;
   getPages: () => Promise<BookPage[]>;
   conversation: () => { id: string; sessionId?: string; sentPages: number[] } | null;
   ensureConversation: (firstMessage: string) => Promise<string>;
@@ -96,7 +98,12 @@ export function createClaudeCodeAdapter(getOptions: () => ClaudeAdapterOptions):
       const pages = await options.getPages();
       if (abortSignal.aborted) return;
 
-      const anchor = findAnchorPage(pages, options.sectionIndex, selection);
+      const anchor = findAnchorPage(
+        pages,
+        options.sectionIndex,
+        selection,
+        options.getSectionFraction?.(),
+      );
       const anchorPage = pages.find((p) => p.index === anchor);
       const header = buildContextHeader({
         title,

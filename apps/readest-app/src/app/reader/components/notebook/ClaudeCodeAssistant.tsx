@@ -36,6 +36,7 @@ import {
   type ClaudeAdapterOptions,
   type ClaudeStatus,
 } from '@/services/claudeCode/ClaudeCodeChatAdapter';
+import { sectionFractionOfRange } from '@/services/claudeCode/contextWindow';
 import type { BookPage } from '@/services/claudeCode/types';
 import {
   activeConversationFor,
@@ -158,6 +159,9 @@ const ClaudeCodeAssistant = ({ bookKey }: ClaudeCodeAssistantProps) => {
           author,
           chapter,
           sectionIndex,
+          // PDFs: one section is one page, so the section index is enough.
+          getSectionFraction: () =>
+            isFixedLayout ? undefined : sectionFractionOfRange(progress?.range),
           getPages: () => pagesRef.current ?? Promise.resolve([]),
           conversation: () => {
             const { activeConversationId: id, conversations } = useAIChatStore.getState();

@@ -38,15 +38,49 @@ function locate(text: string, needle: string): { start: number; end: number } | 
 }
 
 /**
+ * How far (0..1) through its section's text `range` starts, for mapping the
+ * reader's position in a reflowable chapter onto book.txt pages. Undefined
+ * when the range or its document has no text to measure.
+ */
+export function sectionFractionOfRange(range: Range | null | undefined): number | undefined {
+  try {
+    const body = range?.startContainer.ownerDocument?.body;
+    const total = body?.textContent?.length ?? 0;
+    if (!range || !body || !total) return undefined;
+    const before = body.ownerDocument.createRange();
+    before.setStart(body, 0);
+    before.setEnd(range.startContainer, range.startOffset);
+    return Math.min(1, before.toString().length / total);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The section page holding `fraction` of the section's text, weighted by page length. */
+function pageAtFraction(inSection: BookPage[], fraction: number): BookPage {
+  const total = inSection.reduce((n, p) => n + p.text.length, 0);
+  const target = Math.min(1, Math.max(0, fraction)) * total;
+  let seen = 0;
+  for (const page of inSection) {
+    seen += page.text.length;
+    if (target < seen) return page;
+  }
+  return inSection[inSection.length - 1]!;
+}
+
+/**
  * Pick the page the reader is on: the page of `sectionIndex` containing the
  * selection (whitespace-insensitive, falling back to the selection's leading
- * text for selections that cross a page split), else the section's first page.
- * Returns the page's `index`, or 0 when the section has no pages. Never throws.
+ * text for selections that cross a page split), else the page at
+ * `sectionFraction` (the reading position within a reflowable chapter), else
+ * the section's first page. Returns the page's `index`, or 0 when the section
+ * has no pages. Never throws.
  */
 export function findAnchorPage(
   pages: BookPage[],
   sectionIndex: number,
   selectedText?: string,
+  sectionFraction?: number,
 ): number {
   const inSection = pages.filter((p) => p.sectionIndex === sectionIndex);
   if (!inSection.length) return 0;
@@ -59,6 +93,9 @@ export function findAnchorPage(
       const prefixHit = inSection.find((p) => locate(p.text, prefix));
       if (prefixHit) return prefixHit.index;
     }
+  }
+  if (sectionFraction !== undefined && Number.isFinite(sectionFraction)) {
+    return pageAtFraction(inSection, sectionFraction).index;
   }
   return inSection[0]!.index;
 }

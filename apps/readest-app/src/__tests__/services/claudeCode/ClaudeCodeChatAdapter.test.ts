@@ -232,6 +232,15 @@ describe('createClaudeCodeAdapter', () => {
     expect(options.saveSession).not.toHaveBeenCalled();
   });
 
+  it('plain question anchors to the reading position within the chapter', async () => {
+    runClaudeMock.mockImplementation(emitting([{ type: 'done', sessionId: 'S1', isError: false }]));
+    const options = makeOptions({ getSectionFraction: () => 0.99 });
+    await collect(options);
+    const req = runClaudeMock.mock.calls[0]![0] as ClaudeRunRequest;
+    expect(req.prompt).toContain('=== Page 10 | Two ===');
+    expect(req.prompt).not.toContain('=== Page 6 | Two ===');
+  });
+
   it('tool events report searching status, cleared by the next delta', async () => {
     runClaudeMock.mockImplementation(
       emitting([
