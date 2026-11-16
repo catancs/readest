@@ -1,0 +1,133 @@
+import type { BookDoc, TOCItem } from '@/libs/document';
+import { extractTextFromDocument } from '@/services/ai/utils/chunker';
+import type { BookPage } from './types';
+
+export const DEFAULT_PAGE_CHARS = 1500;
+
+/**
+ * Collapse every whitespace run to one space. `textContent` carries the
+ * source's arbitrary formatting newlines, not paragraph structure.
+ */
+export function normalizeText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+export function splitSectionIntoPages(
+  text: string,
+  opts: {
+    sectionIndex: number;
+    startIndex: number;
+    chapter: string;
+    fixedLayout: boolean;
+    pageChars?: number;
+  },
+): BookPage[] {
+  const { sectionIndex, startIndex, chapter, fixedLayout } = opts;
+  const pageChars = opts.pageChars ?? DEFAULT_PAGE_CHARS;
+  const makePage = (offset: number, pageText: string): BookPage => ({
+    index: startIndex + offset,
+    sectionIndex,
+    label: String(startIndex + offset + 1),
+    chapter,
+    text: pageText,
+  });
+
+  // Fixed layout (PDF): one section is one page, even when it has no text,
+  // so page numbers stay aligned with the reader's page numbers.
+  if (fixedLayout) return [makePage(0, text.trim())];
+
+  const chunks: string[] = [];
+  let rest = text.trim();
+  while (rest.length > pageChars) {
+    let cut = -1;
+    for (let i = pageChars; i > 0; i--) {
+      if (/\s/.test(rest[i]!)) {
+        cut = i;
+        break;
+      }
+    }
+    // No whitespace in the window: hard cut a single giant token.
+    if (cut <= 0) cut = pageChars;
+    chunks.push(rest.slice(0, cut).trimEnd());
+    rest = rest.slice(cut).trimStart();
+  }
+  if (rest) chunks.push(rest);
+  return chunks.map((chunk, i) => makePage(i, chunk));
+}
+
+const baseHref = (href: string): string => href.split('#')[0] ?? href;
+
+function flattenToc(items: TOCItem[] | undefined, out: TOCItem[] = []): TOCItem[] {
+  for (const item of items ?? []) {
+    out.push(item);
+    if (item.subitems?.length) flattenToc(item.subitems, out);
+  }
+  return out;
+}
+
+/** Map section index to chapter label for sections a TOC entry points at. */
+function chapterStarts(bookDoc: BookDoc, fixedLayout: boolean): Map<number, string> {
+  const starts = new Map<number, string>();
+  const toc = flattenToc(bookDoc.toc);
+  if (!toc.length) return starts;
+  const byHref = new Map<string, number>();
+  bookDoc.sections.forEach((section, i) => {
+    if (section.id !== undefined && section.id !== null) byHref.set(String(section.id), i);
+    if (section.href) byHref.set(baseHref(section.href), i);
+  });
+  for (const item of toc) {
+    let sectionIndex = item.href ? byHref.get(baseHref(item.href)) : undefined;
+    if (sectionIndex === undefined && fixedLayout && typeof item.index === 'number') {
+      sectionIndex = item.index;
+    }
+    // First TOC entry for a section wins (the chapter, not its sub-headings).
+    if (sectionIndex !== undefined && !starts.has(sectionIndex)) {
+      starts.set(sectionIndex, item.label);
+    }
+  }
+  return starts;
+}
+
+/**
+ * Extract the book's text as pages. Sections marked `linear="no"` are skipped.
+ * A section without its own TOC entry inherits the chapter of the closest
+ * preceding section that has one; before any TOC entry the chapter is ''.
+ */
+export async function extractBookPages(
+  bookDoc: BookDoc,
+  fixedLayout: boolean,
+): Promise<BookPage[]> {
+  const sections = bookDoc.sections || [];
+  const starts = chapterStarts(bookDoc, fixedLayout);
+  const pages: BookPage[] = [];
+  let chapter = '';
+
+  for (let i = 0; i < sections.length; i++) {
+    const section = sections[i]!;
+    if (section.linear === 'no') continue;
+    chapter = starts.get(i) ?? chapter;
+    let text = '';
+    try {
+      const doc = await section.createDocument();
+      text = normalizeText(extractTextFromDocument(doc));
+    } catch (e) {
+      console.warn(`claudeCode: failed to extract section ${i}`, e);
+    }
+    pages.push(
+      ...splitSectionIntoPages(text, {
+        sectionIndex: i,
+        startIndex: pages.length,
+        chapter,
+        fixedLayout,
+      }),
+    );
+  }
+  return pages;
+}
+
+export const pageMarker = (page: BookPage): string =>
+  `=== Page ${page.label} | ${page.chapter} ===`;
+
+export function formatBookTxt(pages: BookPage[]): string {
+  return pages.map((page) => `${pageMarker(page)}\n${page.text}`).join('\n\n');
+}
