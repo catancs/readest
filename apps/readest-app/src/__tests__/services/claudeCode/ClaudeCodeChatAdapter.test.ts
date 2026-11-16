@@ -136,7 +136,15 @@ describe('createClaudeCodeAdapter', () => {
 
   it('resume failure: retries once without a session and with the full window', async () => {
     runClaudeMock
-      .mockImplementationOnce(emitting([{ type: 'done', isError: true }]))
+      .mockImplementationOnce(
+        emitting([
+          {
+            type: 'done',
+            isError: true,
+            result: 'No conversation found with session ID: GONE',
+          },
+        ]),
+      )
       .mockImplementationOnce(
         emitting([
           { type: 'delta', text: 'Fresh' },
@@ -159,6 +167,53 @@ describe('createClaudeCodeAdapter', () => {
     expect(second.requestId).not.toBe(first.requestId);
     expect(out).toEqual(['Fresh']);
     expect(options.saveSession).toHaveBeenCalledWith('conv1', 'S2', [4, 5, 6]);
+  });
+
+  it('resume failure reported as an error event also retries', async () => {
+    runClaudeMock
+      .mockImplementationOnce(
+        emitting([{ type: 'error', message: 'No conversation found with session ID: GONE' }]),
+      )
+      .mockImplementationOnce(
+        emitting([
+          { type: 'delta', text: 'Fresh' },
+          { type: 'done', sessionId: 'S2', isError: false },
+        ]),
+      );
+    const options = makeOptions({
+      conversation: () => ({ id: 'conv1', sessionId: 'GONE', sentPages: [4, 5, 6] }),
+    });
+    const out = await collect(options);
+    expect(runClaudeMock).toHaveBeenCalledTimes(2);
+    expect(out).toEqual(['Fresh']);
+  });
+
+  it('other errors on a resumed turn do not fork the session', async () => {
+    runClaudeMock.mockImplementation(
+      emitting([{ type: 'done', isError: true, result: 'API Error: 529 Overloaded' }]),
+    );
+    const options = makeOptions({
+      conversation: () => ({ id: 'conv1', sessionId: 'S1', sentPages: [4, 5, 6] }),
+    });
+    const out = await collect(options);
+    expect(runClaudeMock).toHaveBeenCalledTimes(1);
+    expect(out).toEqual(['**Error:** API Error: 529 Overloaded']);
+    expect(options.saveSession).not.toHaveBeenCalled();
+  });
+
+  it('no retry once the resumed turn has streamed text', async () => {
+    runClaudeMock.mockImplementation(
+      emitting([
+        { type: 'delta', text: 'Half' },
+        { type: 'error', message: 'No conversation found with session ID: S1' },
+      ]),
+    );
+    const options = makeOptions({
+      conversation: () => ({ id: 'conv1', sessionId: 'S1', sentPages: [4, 5, 6] }),
+    });
+    const out = await collect(options);
+    expect(runClaudeMock).toHaveBeenCalledTimes(1);
+    expect(out.at(-1)).toBe('Half\n\n**Error:** No conversation found with session ID: S1');
   });
 
   it('error event on a fresh session yields an error message', async () => {

@@ -30,6 +30,9 @@ export interface ClaudeAdapterOptions {
 
 const FALLBACK_ERROR = _('Claude Code returned an error.');
 
+/** CLI text for `--resume` with an unknown id (claude 2.1.326: "No conversation found with session ID: <id>"). */
+const MISSING_SESSION = /No conversation found/i;
+
 const newRequestId = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
@@ -175,7 +178,7 @@ export function createClaudeCodeAdapter(getOptions: () => ClaudeAdapterOptions):
           return;
         }
         if (failure === null) return;
-        if (attempt === 0 && sessionId && !gotDelta) {
+        if (attempt === 0 && sessionId && !gotDelta && MISSING_SESSION.test(failure)) {
           // The resumed session is gone: start fresh and resend the full context.
           sessionId = undefined;
           sentPages = [];
