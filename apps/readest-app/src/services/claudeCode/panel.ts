@@ -1,6 +1,8 @@
 /** Pure decisions for the Claude Code notebook panel. */
 import { isTauriAppPlatform } from '@/services/environment';
 import type { AISettings } from '@/services/ai/types';
+import type { ClaudeAskPending } from '@/store/claudeAskStore';
+import type { NotebookTab } from '@/store/notebookStore';
 
 /** True when the notebook AI tab should render the Claude Code panel. */
 export const isClaudeCodeChatActive = (
@@ -37,4 +39,23 @@ export function nextThreadKey(
   if (activeId) return { ...state, key: activeId };
   const newCount = state.newCount + 1;
   return { key: `new-${newCount}`, newCount };
+}
+
+export interface ClaudeAskOpeners {
+  setPending: (pending: ClaudeAskPending) => void;
+  setSideBarBookKey: (key: string) => void;
+  setNotebookActiveTab: (tab: NotebookTab) => void;
+  setNotebookVisible: (visible: boolean) => void;
+}
+
+/**
+ * Hand a selection to the Claude panel and show it. The notebook only renders
+ * the sidebar book's assistant, so in parallel view the sidebar has to move to
+ * the asking pane first, or the ask would sit unclaimed until a later switch.
+ */
+export function openClaudeAsk(ask: ClaudeAskPending, openers: ClaudeAskOpeners): void {
+  openers.setPending(ask);
+  openers.setSideBarBookKey(ask.bookKey);
+  openers.setNotebookActiveTab('ai');
+  openers.setNotebookVisible(true);
 }

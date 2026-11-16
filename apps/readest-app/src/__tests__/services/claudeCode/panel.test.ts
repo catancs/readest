@@ -7,6 +7,7 @@ import {
   initialThreadKey,
   isClaudeCodeChatActive,
   nextThreadKey,
+  openClaudeAsk,
   type ThreadKeyState,
 } from '@/services/claudeCode/panel';
 import type { AISettings } from '@/services/ai/types';
@@ -63,5 +64,21 @@ describe('isClaudeCodeChatActive', () => {
     expect(isClaudeCodeChatActive(undefined, false)).toBe(false);
     tauriMock.mockReturnValue(false);
     expect(isClaudeCodeChatActive(on, false)).toBe(false);
+  });
+});
+
+describe('openClaudeAsk', () => {
+  it('points the sidebar at the asking book before opening the AI tab', () => {
+    const calls: string[] = [];
+    openClaudeAsk(
+      { bookKey: 'pane-2', text: 't', sectionIndex: 4 },
+      {
+        setPending: (p) => calls.push(`pending:${p?.bookKey}:${p?.text}:${p?.sectionIndex}`),
+        setSideBarBookKey: (key) => calls.push(`sidebar:${key}`),
+        setNotebookActiveTab: (tab) => calls.push(`tab:${tab}`),
+        setNotebookVisible: (visible) => calls.push(`visible:${visible}`),
+      },
+    );
+    expect(calls).toEqual(['pending:pane-2:t:4', 'sidebar:pane-2', 'tab:ai', 'visible:true']);
   });
 });

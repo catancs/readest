@@ -23,7 +23,7 @@ import { useNotebookStore } from '@/store/notebookStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { useClaudeAskStore } from '@/store/claudeAskStore';
-import { isClaudeCodeChatActive } from '@/services/claudeCode/panel';
+import { isClaudeCodeChatActive, openClaudeAsk } from '@/services/claudeCode/panel';
 import { isSystemDictionaryEnabled } from '@/services/dictionaries/registry';
 import { invokeSystemDictionary } from '@/services/dictionaries/systemDictionary';
 import { buildSelectionContext } from '@/services/dictionaries/contextDictionary';
@@ -1976,13 +1976,19 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
   const handleAskClaude = () => {
     if (!claudeAskEnabled || !selection || !selection.text) return;
-    useClaudeAskStore.getState().setPending({
-      bookKey,
-      text: selection.text,
-      sectionIndex: getBookProgress(bookKey)?.section?.current ?? 0,
-    });
-    setNotebookActiveTab('ai');
-    setNotebookVisible(true);
+    openClaudeAsk(
+      {
+        bookKey,
+        text: selection.text,
+        sectionIndex: getBookProgress(bookKey)?.section?.current ?? 0,
+      },
+      {
+        setPending: useClaudeAskStore.getState().setPending,
+        setSideBarBookKey: useSidebarStore.getState().setSideBarBookKey,
+        setNotebookActiveTab,
+        setNotebookVisible,
+      },
+    );
     handleDismissPopupAndSelection();
   };
   // The listener below registers once, so it reads the latest handler (and
