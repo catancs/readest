@@ -36,6 +36,8 @@ mod backup_zip;
 #[cfg(target_os = "macos")]
 mod browser_cookies_macos;
 mod browser_fetch;
+#[cfg(desktop)]
+mod claude_code;
 mod clip_url;
 mod comic_parser;
 mod cover_thumbnail;
@@ -676,6 +678,16 @@ pub fn run() {
             get_executable_dir,
             #[cfg(desktop)]
             file_reveal::reveal_item_in_dir,
+            #[cfg(desktop)]
+            claude_code::claude_prepare_book,
+            #[cfg(desktop)]
+            claude_code::claude_chat,
+            #[cfg(desktop)]
+            claude_code::claude_cancel,
+            #[cfg(desktop)]
+            claude_code::claude_open_in_cmux,
+            #[cfg(desktop)]
+            claude_code::claude_write_notes,
             set_webview_info,
             get_webview_version,
             #[cfg(desktop)]
@@ -843,6 +855,8 @@ pub fn run() {
                 app.manage(discord_client);
             }
             app.manage(localsend::LocalSendState::default());
+            #[cfg(desktop)]
+            app.manage(claude_code::ClaudeProcs::default());
 
             #[cfg(desktop)]
             {
