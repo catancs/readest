@@ -4,12 +4,37 @@ import type { BookPage } from './types';
 
 export const DEFAULT_PAGE_CHARS = 1500;
 
-/**
- * Collapse every whitespace run to one space. `textContent` carries the
- * source's arbitrary formatting newlines, not paragraph structure.
- */
+/** book.txt is read with line-oriented tools (Grep, Read), so no line may exceed this. */
+export const MAX_LINE_CHARS = 1000;
+
+/** Collapse horizontal whitespace, trim each line and keep at most one blank line. */
 export function normalizeText(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
+  return text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** Hard-wrap lines longer than `max` at whitespace (PDF text layers may have no newlines). */
+export function wrapLongLines(text: string, max = MAX_LINE_CHARS): string {
+  return text
+    .split('\n')
+    .map((line) => {
+      const out: string[] = [];
+      let rest = line;
+      while (rest.length > max) {
+        let cut = rest.lastIndexOf(' ', max);
+        // No space in the window: hard cut a single giant token.
+        if (cut <= 0) cut = max;
+        out.push(rest.slice(0, cut).trimEnd());
+        rest = rest.slice(cut).trimStart();
+      }
+      out.push(rest);
+      return out.join('\n');
+    })
+    .join('\n');
 }
 
 export function splitSectionIntoPages(
@@ -34,7 +59,7 @@ export function splitSectionIntoPages(
 
   // Fixed layout (PDF): one section is one page, even when it has no text,
   // so page numbers stay aligned with the reader's page numbers.
-  if (fixedLayout) return [makePage(0, text.trim())];
+  if (fixedLayout) return [makePage(0, wrapLongLines(text.trim()))];
 
   const chunks: string[] = [];
   let rest = text.trim();
@@ -52,7 +77,7 @@ export function splitSectionIntoPages(
     rest = rest.slice(cut).trimStart();
   }
   if (rest) chunks.push(rest);
-  return chunks.map((chunk, i) => makePage(i, chunk));
+  return chunks.map((chunk, i) => makePage(i, wrapLongLines(chunk)));
 }
 
 const baseHref = (href: string): string => href.split('#')[0] ?? href;

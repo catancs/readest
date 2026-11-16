@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildContextBlock, findAnchorPage } from '@/services/claudeCode/contextWindow';
+import { splitSectionIntoPages } from '@/services/claudeCode/bookText';
 import type { BookPage } from '@/services/claudeCode/types';
 
 const mk = (index: number, sectionIndex: number, text: string): BookPage => ({
@@ -38,6 +39,33 @@ describe('findAnchorPage', () => {
   it('matches a selection that spans a page split by its leading text', () => {
     const split = [mk(0, 0, 'aaa bbb ccc the selection starts'), mk(1, 0, 'and ends here ddd')];
     expect(findAnchorPage(split, 0, 'the selection starts and ends here')).toBe(0);
+  });
+
+  it('matches a selection spanning a wrapped line break in a dense page', () => {
+    const [dense] = splitSectionIntoPages(
+      `${'word '.repeat(198)}alpha beta gamma ${'word '.repeat(400)}`,
+      {
+        sectionIndex: 3,
+        startIndex: 7,
+        chapter: '',
+        fixedLayout: true,
+      },
+    );
+    // The wrap lands inside the selection.
+    expect(dense!.text).not.toContain('alpha beta gamma');
+    const wrapped = [mk(6, 3, 'previous'), dense!];
+    wrapped[0]!.sectionIndex = 2;
+    expect(findAnchorPage(wrapped, 3, 'alpha beta gamma')).toBe(7);
+    const { block } = buildContextBlock({
+      pages: wrapped,
+      anchor: 7,
+      sentPages: [],
+      header: 'h',
+      selectedText: 'alpha beta gamma',
+      maxChars: 600,
+    });
+    const body = block.slice(block.indexOf('=== Page 8'), block.indexOf('<<<SELECTED>>>'));
+    expect(body.replace(/\s+/g, ' ')).toContain('alpha beta gamma');
   });
 
   it('returns 0 for an unknown section', () => {

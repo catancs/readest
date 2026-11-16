@@ -3,6 +3,7 @@ import type { BookDoc } from '@/libs/document';
 import {
   extractBookPages,
   formatBookTxt,
+  MAX_LINE_CHARS,
   splitSectionIntoPages,
 } from '@/services/claudeCode/bookText';
 import type { BookPage } from '@/services/claudeCode/types';
@@ -27,7 +28,7 @@ describe('splitSectionIntoPages', () => {
       fixedLayout: true,
     });
     expect(pages).toHaveLength(1);
-    expect(pages[0]).toEqual({
+    expect({ ...pages[0], text: pages[0]!.text.replace(/\n/g, '') }).toEqual({
       index: 3,
       sectionIndex: 3,
       label: '4',
@@ -64,9 +65,9 @@ describe('splitSectionIntoPages', () => {
       expect(p.chapter).toBe('Ch 2');
       expect(p.text.length).toBeLessThanOrEqual(1500);
       // Split at whitespace: every page is made of whole words.
-      expect(p.text.split(' ').every((w) => w === 'word')).toBe(true);
+      expect(p.text.split(/\s/).every((w) => w === 'word')).toBe(true);
     }
-    expect(pages.map((p) => p.text).join(' ')).toBe(text.trim());
+    expect(pages.map((p) => p.text.replace(/\n/g, ' ')).join(' ')).toBe(text.trim());
   });
 
   it('returns no pages for an empty reflowable section', () => {
@@ -82,6 +83,30 @@ describe('splitSectionIntoPages', () => {
 });
 
 describe('formatBookTxt', () => {
+  it('keeps every line within the cap for a dense 9000-char fixed-layout page', () => {
+    const pages = splitSectionIntoPages('word '.repeat(1800), {
+      sectionIndex: 0,
+      startIndex: 0,
+      chapter: 'Ch 1',
+      fixedLayout: true,
+    });
+    expect(pages).toHaveLength(1);
+    const lines = formatBookTxt(pages).split('\n');
+    expect(lines.length).toBeGreaterThan(9);
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(MAX_LINE_CHARS);
+    expect(pages[0]!.text.replace(/\s+/g, ' ')).toBe('word '.repeat(1800).trim());
+  });
+
+  it('hard-wraps a line with no whitespace at the cap', () => {
+    const [p] = splitSectionIntoPages('x'.repeat(2500), {
+      sectionIndex: 0,
+      startIndex: 0,
+      chapter: '',
+      fixedLayout: true,
+    });
+    expect(p!.text.split('\n').map((l) => l.length)).toEqual([1000, 1000, 500]);
+  });
+
   it('writes a marker line before each page with a blank line between', () => {
     expect(formatBookTxt([page(0, 'A'), page(1, 'B')])).toBe(
       '=== Page 1 | Ch 1 ===\nA\n\n=== Page 2 | Ch 1 ===\nB',
@@ -96,7 +121,11 @@ describe('extractBookPages', () => {
   it('extracts normalised text per section with chapter titles from the toc', async () => {
     const bookDoc = {
       sections: [
-        { id: 'ch1.xhtml', linear: 'yes', createDocument: makeDoc('<p>Hello   \n  world</p>') },
+        {
+          id: 'ch1.xhtml',
+          linear: 'yes',
+          createDocument: makeDoc('<p>Hello   \t big  \n\n\n\n  world</p>'),
+        },
         { id: 'cover.xhtml', linear: 'no', createDocument: makeDoc('<p>Cover</p>') },
         { id: 'ch1b.xhtml', linear: 'yes', createDocument: makeDoc('<p>More of one</p>') },
         { id: 'ch2.xhtml', linear: 'yes', createDocument: makeDoc('<p>Second</p>') },
@@ -109,7 +138,7 @@ describe('extractBookPages', () => {
 
     const pages = await extractBookPages(bookDoc, false);
     expect(pages).toEqual([
-      { index: 0, sectionIndex: 0, label: '1', chapter: 'One', text: 'Hello world' },
+      { index: 0, sectionIndex: 0, label: '1', chapter: 'One', text: 'Hello big\n\nworld' },
       { index: 1, sectionIndex: 2, label: '2', chapter: 'One', text: 'More of one' },
       { index: 2, sectionIndex: 3, label: '3', chapter: 'Two', text: 'Second' },
     ]);
