@@ -359,3 +359,22 @@ describe('macOS command bindings', () => {
     expect(ctrlOnlyOnMac).toEqual([]);
   });
 });
+
+describe('Ask Claude shortcut', () => {
+  it('fires on cmd/ctrl+shift+a without stealing shift+a from auto scroll', async () => {
+    const { matchesShortcut } = await import('../../utils/shortcutKeys');
+    const shortcuts = await getDefaults();
+    const ask = shortcuts.onAskClaude.keys;
+    const autoScroll = shortcuts.onToggleAutoScroll.keys;
+    const base = { key: 'A', ctrlKey: false, altKey: false, metaKey: false, shiftKey: true };
+    const cmdShiftA = { ...base, metaKey: true };
+    const ctrlShiftA = { ...base, ctrlKey: true };
+
+    expect(matchesShortcut(cmdShiftA, ask)).toBe(true);
+    expect(matchesShortcut(ctrlShiftA, ask)).toBe(true);
+    expect(matchesShortcut(cmdShiftA, autoScroll)).toBe(false);
+    expect(matchesShortcut(ctrlShiftA, autoScroll)).toBe(false);
+    expect(matchesShortcut(base, autoScroll)).toBe(true);
+    expect(matchesShortcut(base, ask)).toBe(false);
+  });
+});

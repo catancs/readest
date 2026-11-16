@@ -570,6 +570,7 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
       onToggleParagraphMode: toggleParagraphMode,
       onStartRSVP: startRSVP,
       onToggleAutoScroll: toggleAutoScroll,
+      onAskClaude: () => eventDispatcher.dispatch('ask-claude', { bookKey: sideBarBookKey }),
       onToggleToolbar: toggleToolbar,
       onOpenFontLayoutSettings: () => {
         if (sideBarBookKey) setSettingsDialogBookKey(sideBarBookKey);

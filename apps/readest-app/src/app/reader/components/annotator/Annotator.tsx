@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { RiDeleteBinLine } from 'react-icons/ri';
+import { PiSparkle } from 'react-icons/pi';
 
 import * as CFI from 'foliate-js/epubcfi.js';
 import { useEnv } from '@/context/EnvContext';
@@ -21,6 +22,8 @@ import { useReaderStore } from '@/store/readerStore';
 import { useNotebookStore } from '@/store/notebookStore';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
+import { useClaudeAskStore } from '@/store/claudeAskStore';
+import { isClaudeCodeChatActive } from '@/services/claudeCode/panel';
 import { isSystemDictionaryEnabled } from '@/services/dictionaries/registry';
 import { invokeSystemDictionary } from '@/services/dictionaries/systemDictionary';
 import { buildSelectionContext } from '@/services/dictionaries/contextDictionary';
@@ -1131,11 +1134,13 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     eventDispatcher.on('clear-annotations', handleClearAnnotations);
     eventDispatcher.on('import-annotations', handleImportAnnotations);
     eventDispatcher.on('create-tts-highlight', handleCreateTTSHighlight);
+    eventDispatcher.on('ask-claude', handleAskClaudeEvent);
     return () => {
       eventDispatcher.off('export-annotations', handleExportMarkdown);
       eventDispatcher.off('clear-annotations', handleClearAnnotations);
       eventDispatcher.off('import-annotations', handleImportAnnotations);
       eventDispatcher.off('create-tts-highlight', handleCreateTTSHighlight);
+      eventDispatcher.off('ask-claude', handleAskClaudeEvent);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1967,6 +1972,29 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     eventDispatcher.dispatch('search-term', { term, bookKey });
   };
 
+  const claudeAskEnabled = isClaudeCodeChatActive(settings.aiSettings, !!appService?.isMobile);
+
+  const handleAskClaude = () => {
+    if (!claudeAskEnabled || !selection || !selection.text) return;
+    useClaudeAskStore.getState().setPending({
+      bookKey,
+      text: selection.text,
+      sectionIndex: getBookProgress(bookKey)?.section?.current ?? 0,
+    });
+    setNotebookActiveTab('ai');
+    setNotebookVisible(true);
+    handleDismissPopupAndSelection();
+  };
+  // The listener below registers once, so it reads the latest handler (and
+  // with it the live selection) through this ref.
+  const handleAskClaudeRef = useRef(handleAskClaude);
+  handleAskClaudeRef.current = handleAskClaude;
+  const handleAskClaudeEvent = (event: CustomEvent) => {
+    const detail = event.detail as { bookKey: string | null } | undefined;
+    if (!detail || detail.bookKey !== bookKey) return;
+    handleAskClaudeRef.current();
+  };
+
   const handleDictionary = () => {
     if (!selection || !selection.text) return;
     // System-dictionary path: when the user has opted in via Settings →
@@ -2711,6 +2739,11 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const toolButtons = toolbarToolTypes
     .map(buildToolButton)
     .filter((button): button is NonNullable<typeof button> => button !== null);
+  // Appended outside the configurable toolbar: saved per-book toolbar configs
+  // would not know a new AnnotationToolType.
+  if (claudeAskEnabled) {
+    toolButtons.push({ tooltipText: _('Ask Claude'), Icon: PiSparkle, onClick: handleAskClaude });
+  }
 
   // The lookup popups never deselect (handleDictionary / handleTranslation /
   // handleProofread only flip popup flags), so a genuine selection is still

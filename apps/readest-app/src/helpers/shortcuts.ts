@@ -93,6 +93,11 @@ const DEFAULT_SHORTCUTS = {
     description: _('Toggle Auto Scroll'),
     section: 'General',
   },
+  onAskClaude: {
+    keys: ['ctrl+shift+a', 'cmd+shift+a'],
+    description: _('Ask Claude about Selection'),
+    section: 'General',
+  },
   onStartRSVP: {
     keys: ['shift+v'],
     description: _('Speed Reading Mode'),
