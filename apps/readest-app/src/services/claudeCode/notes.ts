@@ -51,6 +51,7 @@ export const generateNotes = async (args: {
     },
   );
   if (failure) throw new Error(failure);
+  if (!body.trim()) throw new Error('Claude returned no notes');
 
   return writeNotes(
     settings.claudeNotesFolder || DEFAULT_NOTES_FOLDER,

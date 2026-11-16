@@ -105,6 +105,17 @@ describe('generateNotes', () => {
     expect(writeNotesMock).not.toHaveBeenCalled();
   });
 
+  it('rejects on an empty answer and writes nothing', async () => {
+    runClaudeMock.mockImplementation(
+      emitting([
+        { type: 'delta', text: '  \n' },
+        { type: 'done', isError: false },
+      ]),
+    );
+    await expect(generateNotes(args())).rejects.toThrow();
+    expect(writeNotesMock).not.toHaveBeenCalled();
+  });
+
   it('rejects when runClaude itself fails', async () => {
     runClaudeMock.mockRejectedValue(new Error('spawn failed'));
     await expect(generateNotes(args())).rejects.toThrow('spawn failed');

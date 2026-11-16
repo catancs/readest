@@ -17,18 +17,27 @@ export interface ClaudeRunRequest {
 export const prepareBook = (bookHash: string, content: string): Promise<string> =>
   invoke<string>('claude_prepare_book', { bookHash, content });
 
-/** Run one CLI turn. Events stream to `onEvent`; resolves after the CLI exits. */
-export const runClaude = async (
+/**
+ * Run one CLI turn. Events stream to `onEvent`; resolves once the terminal
+ * `done` or `error` event has been delivered. The command's own response is
+ * not enough: Channel payloads of 8 KiB or more travel by a separate fetch and
+ * can arrive after `invoke` resolves. Rejects if the command itself fails.
+ */
+export const runClaude = (
   req: ClaudeRunRequest,
   onEvent: (e: ClaudeStreamEvent) => void,
-): Promise<void> => {
-  const channel = new Channel<ClaudeStreamEvent>();
-  channel.onmessage = onEvent;
-  await invoke('claude_chat', {
-    request: { ...req, ephemeral: req.ephemeral ?? false },
-    onEvent: channel,
+): Promise<void> =>
+  new Promise<void>((resolve, reject) => {
+    const channel = new Channel<ClaudeStreamEvent>();
+    channel.onmessage = (e) => {
+      onEvent(e);
+      if (e.type === 'done' || e.type === 'error') resolve();
+    };
+    invoke('claude_chat', {
+      request: { ...req, ephemeral: req.ephemeral ?? false },
+      onEvent: channel,
+    }).catch(reject);
   });
-};
 
 export const cancelClaude = (requestId: string): Promise<void> =>
   invoke('claude_cancel', { requestId });

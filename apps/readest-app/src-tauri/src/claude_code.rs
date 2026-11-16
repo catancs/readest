@@ -21,6 +21,10 @@ use tokio::process::{Child, Command};
 const CLI_NOT_FOUND: &str = "Claude CLI not found. Set its path in Settings > AI.";
 const ALLOWED_TOOLS: &str = "Grep,Read";
 const STDERR_TAIL_CHARS: usize = 500;
+/// Cap for the error text carried by `Done`. Tauri Channel payloads of 8 KiB
+/// or more are delivered by a separate fetch and can land after the command
+/// resolves, so `Done` must stay small.
+const MAX_ERROR_RESULT_CHARS: usize = 2000;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -59,6 +63,27 @@ pub struct ClaudeChatRequest {
 #[derive(Default)]
 pub struct ClaudeProcs(Mutex<HashMap<String, Child>>);
 
+/// Error text of a failed `result` line: its `result`, else its `errors`
+/// list (the CLI puts e.g. a missing `--resume` session there), capped so
+/// the event stays well under the Channel's direct-delivery size.
+fn error_text(v: &Value) -> Option<String> {
+    let text = v
+        .get("result")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            let errors: Vec<&str> = v
+                .get("errors")?
+                .as_array()?
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            (!errors.is_empty()).then(|| errors.join("\n"))
+        })?;
+    Some(text.chars().take(MAX_ERROR_RESULT_CHARS).collect())
+}
+
 /// Map one stream-json line to the event the frontend cares about.
 /// Lines that carry nothing for the UI (init, full assistant messages,
 /// rate limit notices, non-JSON) give `None`.
@@ -87,14 +112,17 @@ pub fn parse_stream_line(line: &str) -> Option<ClaudeEvent> {
                 _ => None,
             }
         }
-        "result" => Some(ClaudeEvent::Done {
-            session_id: v
-                .get("session_id")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-            is_error: v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
-            result: v.get("result").and_then(Value::as_str).map(str::to_string),
-        }),
+        "result" => {
+            let is_error = v.get("is_error").and_then(Value::as_bool).unwrap_or(false);
+            Some(ClaudeEvent::Done {
+                session_id: v
+                    .get("session_id")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                is_error,
+                result: if is_error { error_text(&v) } else { None },
+            })
+        }
         _ => None,
     }
 }
@@ -487,7 +515,53 @@ mod tests {
             Some(ClaudeEvent::Done {
                 session_id: Some("abc".into()),
                 is_error: false,
-                result: Some("ok".into()),
+                result: None,
+            })
+        );
+    }
+
+    #[test]
+    fn success_result_drops_answer_text() {
+        let long = "x".repeat(20_000);
+        let line = format!(
+            r#"{{"type":"result","subtype":"success","is_error":false,"result":"{long}","session_id":"abc"}}"#
+        );
+        assert_eq!(
+            parse_stream_line(&line),
+            Some(ClaudeEvent::Done {
+                session_id: Some("abc".into()),
+                is_error: false,
+                result: None,
+            })
+        );
+    }
+
+    #[test]
+    fn error_result_is_capped() {
+        let long = "y".repeat(20_000);
+        let line = format!(
+            r#"{{"type":"result","subtype":"error","is_error":true,"result":"{long}","session_id":"abc"}}"#
+        );
+        match parse_stream_line(&line) {
+            Some(ClaudeEvent::Done {
+                is_error: true,
+                result: Some(r),
+                ..
+            }) => assert_eq!(r.chars().count(), MAX_ERROR_RESULT_CHARS),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn error_result_falls_back_to_errors_list() {
+        // Shape printed by claude 2.1.326 for `--resume` with an unknown id.
+        let line = r#"{"type":"result","subtype":"error_during_execution","is_error":true,"session_id":"0000","errors":["No conversation found with session ID: 0000"]}"#;
+        assert_eq!(
+            parse_stream_line(line),
+            Some(ClaudeEvent::Done {
+                session_id: Some("0000".into()),
+                is_error: true,
+                result: Some("No conversation found with session ID: 0000".into()),
             })
         );
     }
