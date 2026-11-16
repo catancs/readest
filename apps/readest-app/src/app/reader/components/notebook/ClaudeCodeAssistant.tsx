@@ -1,13 +1,23 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import {
   AssistantRuntimeProvider,
   useAssistantRuntime,
+  useAssistantState,
   useLocalRuntime,
   type ChatModelAdapter,
   type ThreadHistoryAdapter,
 } from '@assistant-ui/react';
+import { Loader2Icon, NotebookPenIcon, SquareTerminalIcon } from 'lucide-react';
 
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -17,7 +27,10 @@ import { useAIChatStore } from '@/store/aiChatStore';
 import { useClaudeAskStore } from '@/store/claudeAskStore';
 import { Thread } from '@/components/assistant/Thread';
 import { extractBookPages, formatBookTxt } from '@/services/claudeCode/bookText';
-import { prepareBook } from '@/services/claudeCode/bridge';
+import { openInCmux, prepareBook } from '@/services/claudeCode/bridge';
+import { generateNotes } from '@/services/claudeCode/notes';
+import type { AISettings } from '@/services/ai/types';
+import { eventDispatcher } from '@/utils/event';
 import {
   createClaudeCodeAdapter,
   type ClaudeAdapterOptions,
@@ -177,7 +190,106 @@ const ClaudeCodeAssistant = ({ bookKey }: ClaudeCodeAssistantProps) => {
       adapter={adapter}
       selectionRef={selectionRef}
       statusText={statusText}
+      extraActions={
+        <ClaudeCodeActions
+          bookHash={bookHash}
+          title={title}
+          author={author}
+          settings={aiSettings}
+        />
+      }
     />
+  );
+};
+
+/** Local date as YYYY-MM-DD. */
+const localDate = (d = new Date()): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+const actionClass =
+  'text-base-content hover:bg-base-300 mb-0.5 flex size-7 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-40 disabled:hover:bg-transparent';
+
+/** Composer buttons: "Turn into notes" and "Open in terminal". Rendered inside the runtime. */
+const ClaudeCodeActions = ({
+  bookHash,
+  title,
+  author,
+  settings,
+}: {
+  bookHash: string;
+  title: string;
+  author: string;
+  settings: AISettings;
+}) => {
+  const _ = useTranslation();
+  const isRunning = useAssistantState((s) => s.thread.isRunning);
+  const { activeConversationId, conversations, messages } = useAIChatStore();
+  const [notesRunning, setNotesRunning] = useState(false);
+  const conversation = conversations.find((c) => c.id === activeConversationId);
+  const sessionId = conversation?.claudeSessionId;
+
+  const handleNotes = async () => {
+    setNotesRunning(true);
+    try {
+      const path = await generateNotes({
+        bookHash,
+        title,
+        author,
+        sentPages: conversation?.claudeSentPages ?? [],
+        messages,
+        settings,
+        today: localDate(),
+      });
+      eventDispatcher.dispatch('toast', {
+        type: 'info',
+        message: _('Notes saved to {{path}}', { path }),
+      });
+    } catch (e) {
+      eventDispatcher.dispatch('toast', { type: 'error', message: errorMessage(e) });
+    } finally {
+      setNotesRunning(false);
+    }
+  };
+
+  const handleTerminal = async () => {
+    if (!sessionId) return;
+    try {
+      await openInCmux(bookHash, sessionId, title, settings.claudeCliPath || undefined);
+    } catch (e) {
+      eventDispatcher.dispatch('toast', { type: 'error', message: errorMessage(e) });
+    }
+  };
+
+  return (
+    <>
+      <button
+        type='button'
+        onClick={handleNotes}
+        disabled={messages.length < 2 || isRunning || notesRunning}
+        className={actionClass}
+        title={_('Turn into notes')}
+        aria-label={_('Turn into notes')}
+      >
+        {notesRunning ? (
+          <Loader2Icon className='size-3.5 animate-spin' />
+        ) : (
+          <NotebookPenIcon className='size-3.5' />
+        )}
+      </button>
+      {sessionId && (
+        <button
+          type='button'
+          onClick={handleTerminal}
+          className={actionClass}
+          title={_('Open in terminal')}
+          aria-label={_('Open in terminal')}
+        >
+          <SquareTerminalIcon className='size-3.5' />
+        </button>
+      )}
+    </>
   );
 };
 
@@ -186,11 +298,13 @@ const ClaudeCodeChat = ({
   adapter,
   selectionRef,
   statusText,
+  extraActions,
 }: {
   bookKey: string;
   adapter: ChatModelAdapter;
   selectionRef: RefObject<string | undefined>;
   statusText?: string;
+  extraActions?: ReactNode;
 }) => {
   const {
     activeConversationId,
@@ -238,6 +352,7 @@ const ClaudeCodeChat = ({
         bookKey={bookKey}
         selectionRef={selectionRef}
         statusText={statusText}
+        extraActions={extraActions}
         isLoadingHistory={isLoadingHistory}
         hasActiveConversation={!!activeConversationId}
       />
@@ -249,12 +364,14 @@ const ClaudeCodeThread = ({
   bookKey,
   selectionRef,
   statusText,
+  extraActions,
   isLoadingHistory,
   hasActiveConversation,
 }: {
   bookKey: string;
   selectionRef: RefObject<string | undefined>;
   statusText?: string;
+  extraActions?: ReactNode;
   isLoadingHistory: boolean;
   hasActiveConversation: boolean;
 }) => {
@@ -293,6 +410,7 @@ const ClaudeCodeThread = ({
         isLoadingHistory={isLoadingHistory}
         hasActiveConversation={hasActiveConversation}
         statusText={statusText}
+        extraActions={extraActions}
       />
     </div>
   );
