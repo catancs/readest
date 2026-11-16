@@ -4,13 +4,15 @@ const { tauriMock } = vi.hoisted(() => ({ tauriMock: vi.fn(() => true) }));
 vi.mock('@/services/environment', () => ({ isTauriAppPlatform: tauriMock }));
 
 import {
+  activeConversationFor,
   initialThreadKey,
+  isForeignActiveConversation,
   isClaudeCodeChatActive,
   nextThreadKey,
   openClaudeAsk,
   type ThreadKeyState,
 } from '@/services/claudeCode/panel';
-import type { AISettings } from '@/services/ai/types';
+import type { AIConversation, AISettings } from '@/services/ai/types';
 
 const run = (start: string | null, steps: [string | null, boolean][]): string[] => {
   let state: ThreadKeyState = initialThreadKey(start);
@@ -80,5 +82,57 @@ describe('openClaudeAsk', () => {
       },
     );
     expect(calls).toEqual(['pending:pane-2:t:4', 'sidebar:pane-2', 'tab:ai', 'visible:true']);
+  });
+});
+
+describe('active conversation per book', () => {
+  const conv = (id: string, bookHash: string) =>
+    ({ id, bookHash, title: id, createdAt: 0, updatedAt: 0 }) as AIConversation;
+  const a1 = conv('a1', 'A');
+  const b1 = conv('b1', 'B');
+
+  it('returns the active conversation only when it belongs to the book', () => {
+    expect(activeConversationFor([a1, b1], 'b1', 'B')).toBe(b1);
+    expect(activeConversationFor([a1], 'a1', 'B')).toBeNull();
+    expect(activeConversationFor([b1], 'a1', 'B')).toBeNull();
+    expect(activeConversationFor([b1], null, 'B')).toBeNull();
+  });
+
+  it('flags a previous book conversation as foreign', () => {
+    // Book B opened while A's conversation is active and A's list still loaded.
+    expect(
+      isForeignActiveConversation(
+        { activeConversationId: 'a1', conversations: [a1], currentBookHash: 'A' },
+        'B',
+      ),
+    ).toBe(true);
+    // B's list loaded and the active id is not in it.
+    expect(
+      isForeignActiveConversation(
+        { activeConversationId: 'a1', conversations: [b1], currentBookHash: 'B' },
+        'B',
+      ),
+    ).toBe(true);
+  });
+
+  it('keeps a conversation of this book and waits for an unknown id to load', () => {
+    expect(
+      isForeignActiveConversation(
+        { activeConversationId: 'b1', conversations: [b1], currentBookHash: 'B' },
+        'B',
+      ),
+    ).toBe(false);
+    expect(
+      isForeignActiveConversation(
+        { activeConversationId: 'x', conversations: [], currentBookHash: null },
+        'B',
+      ),
+    ).toBe(false);
+    expect(
+      isForeignActiveConversation(
+        { activeConversationId: null, conversations: [a1], currentBookHash: 'A' },
+        'B',
+      ),
+    ).toBe(false);
   });
 });

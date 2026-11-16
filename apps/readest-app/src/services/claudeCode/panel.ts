@@ -1,6 +1,6 @@
 /** Pure decisions for the Claude Code notebook panel. */
 import { isTauriAppPlatform } from '@/services/environment';
-import type { AISettings } from '@/services/ai/types';
+import type { AIConversation, AISettings } from '@/services/ai/types';
 import type { ClaudeAskPending } from '@/store/claudeAskStore';
 import type { NotebookTab } from '@/store/notebookStore';
 
@@ -13,6 +13,40 @@ export const isClaudeCodeChatActive = (
   aiSettings.provider === 'claude-code' &&
   isTauriAppPlatform() &&
   !isMobile;
+
+/**
+ * The active conversation if it belongs to `bookHash`. The chat store keeps
+ * one global active id, so after a book switch it can still point at the
+ * previous book's conversation.
+ */
+export const activeConversationFor = (
+  conversations: AIConversation[],
+  activeId: string | null,
+  bookHash: string,
+): AIConversation | null => {
+  if (!activeId) return null;
+  const conv = conversations.find((c) => c.id === activeId);
+  return conv && conv.bookHash === bookHash ? conv : null;
+};
+
+/**
+ * True when the active conversation is known to belong to another book:
+ * found with a different book hash, or missing from this book's loaded list.
+ */
+export function isForeignActiveConversation(
+  state: {
+    activeConversationId: string | null;
+    conversations: AIConversation[];
+    currentBookHash: string | null;
+  },
+  bookHash: string,
+): boolean {
+  const { activeConversationId: id, conversations, currentBookHash } = state;
+  if (!id) return false;
+  const conv = conversations.find((c) => c.id === id);
+  if (conv) return conv.bookHash !== bookHash;
+  return currentBookHash === bookHash;
+}
 
 export interface ThreadKeyState {
   key: string;

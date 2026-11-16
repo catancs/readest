@@ -37,7 +37,12 @@ import {
   type ClaudeStatus,
 } from '@/services/claudeCode/ClaudeCodeChatAdapter';
 import type { BookPage } from '@/services/claudeCode/types';
-import { initialThreadKey, nextThreadKey } from '@/services/claudeCode/panel';
+import {
+  activeConversationFor,
+  initialThreadKey,
+  isForeignActiveConversation,
+  nextThreadKey,
+} from '@/services/claudeCode/panel';
 import { convertToExportedMessages } from './AIAssistant';
 
 interface ClaudeCodeAssistantProps {
@@ -55,8 +60,15 @@ const ClaudeCodeAssistant = ({ bookKey }: ClaudeCodeAssistantProps) => {
   const getBookData = useBookDataStore((s) => s.getBookData);
   const bookData = getBookData(bookKey);
   const progress = useBookProgress(bookKey);
-  const { activeConversationId, createConversation, addMessage, loadConversations } =
-    useAIChatStore();
+  const {
+    activeConversationId,
+    conversations,
+    currentBookHash,
+    createConversation,
+    addMessage,
+    loadConversations,
+    setActiveConversation,
+  } = useAIChatStore();
 
   const aiSettings = settings?.aiSettings;
   const bookHash = bookKey.split('-')[0] || '';
@@ -80,6 +92,19 @@ const ClaudeCodeAssistant = ({ bookKey }: ClaudeCodeAssistantProps) => {
   useEffect(() => {
     if (bookHash) loadConversations(bookHash);
   }, [bookHash, loadConversations]);
+
+  // The active id is global: drop it when it belongs to the previous book.
+  useEffect(() => {
+    if (
+      bookHash &&
+      isForeignActiveConversation(
+        { activeConversationId, conversations, currentBookHash },
+        bookHash,
+      )
+    ) {
+      setActiveConversation(null);
+    }
+  }, [bookHash, activeConversationId, conversations, currentBookHash, setActiveConversation]);
 
   // Remount the thread when another conversation is picked (history view,
   // clear), but not when this panel created one mid-turn.
@@ -138,12 +163,12 @@ const ClaudeCodeAssistant = ({ bookKey }: ClaudeCodeAssistantProps) => {
           getPages: () => pagesRef.current ?? Promise.resolve([]),
           conversation: () => {
             const { activeConversationId: id, conversations } = useAIChatStore.getState();
-            if (!id) return null;
-            const conv = conversations.find((c) => c.id === id);
+            const conv = activeConversationFor(conversations, id, bookHash);
+            if (!conv) return null;
             return {
-              id,
-              sessionId: conv?.claudeSessionId,
-              sentPages: conv?.claudeSentPages ?? [],
+              id: conv.id,
+              sessionId: conv.claudeSessionId,
+              sentPages: conv.claudeSentPages ?? [],
             };
           },
           ensureConversation,
