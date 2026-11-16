@@ -26,7 +26,7 @@ import { useBookProgress } from '@/store/readerProgressStore';
 import { useAIChatStore } from '@/store/aiChatStore';
 import { useClaudeAskStore } from '@/store/claudeAskStore';
 import { Thread } from '@/components/assistant/Thread';
-import { extractBookPages, formatBookTxt } from '@/services/claudeCode/bookText';
+import { extractBookPages, formatBookTxt, loadBookPagesOnce } from '@/services/claudeCode/bookText';
 import { openInCmux, prepareBook } from '@/services/claudeCode/bridge';
 import { generateNotes } from '@/services/claudeCode/notes';
 import type { AISettings } from '@/services/ai/types';
@@ -51,7 +51,7 @@ interface ClaudeCodeAssistantProps {
 
 /**
  * Notebook AI tab for the local Claude Code CLI. Mirrors AIAssistantChat
- * without sources or indexing: the book is written to book.txt once per mount
+ * without sources or indexing: the book is written to book.txt once per book
  * and each turn sends a sliding page window plus the question.
  */
 const ClaudeCodeAssistant = ({ bookKey }: ClaudeCodeAssistantProps) => {
@@ -118,18 +118,16 @@ const ClaudeCodeAssistant = ({ bookKey }: ClaudeCodeAssistantProps) => {
     [],
   );
 
-  // Extract and write book.txt once per mount without blocking history.
+  // Extract and write book.txt once per book (cached across mounts) without blocking history.
   useEffect(() => {
     if (!bookDoc || pagesRef.current) return;
-    pagesRef.current = extractBookPages(bookDoc, isFixedLayout)
-      .then(async (pages) => {
-        try {
-          await prepareBook(bookHash, formatBookTxt(pages));
-        } catch (e) {
-          console.warn('claudeCode: failed to prepare book', e);
-        }
-        return pages;
-      })
+    pagesRef.current = loadBookPagesOnce(
+      bookHash,
+      () => extractBookPages(bookDoc, isFixedLayout),
+      async (pages) => {
+        await prepareBook(bookHash, formatBookTxt(pages));
+      },
+    )
       .catch((e) => {
         console.warn('claudeCode: failed to extract book', e);
         return [];

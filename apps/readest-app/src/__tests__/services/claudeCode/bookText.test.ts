@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { BookDoc } from '@/libs/document';
 import {
   extractBookPages,
   formatBookTxt,
+  loadBookPagesOnce,
   MAX_LINE_CHARS,
   splitSectionIntoPages,
 } from '@/services/claudeCode/bookText';
@@ -165,5 +166,53 @@ describe('extractBookPages', () => {
       [1, 1, '', ''],
       [2, 2, '', 'Page three'],
     ]);
+  });
+});
+
+describe('loadBookPagesOnce', () => {
+  const page: BookPage = { index: 0, sectionIndex: 0, label: '1', chapter: 'C', text: 't' };
+
+  it('extracts and prepares a book once across mounts', async () => {
+    const extract = vi.fn(async () => [page]);
+    const prepare = vi.fn(async () => {});
+    const first = await loadBookPagesOnce('cache-a', extract, prepare);
+    const second = await loadBookPagesOnce('cache-a', extract, prepare);
+    expect(first).toEqual([page]);
+    expect(second).toBe(first);
+    expect(extract).toHaveBeenCalledTimes(1);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(prepare).toHaveBeenCalledWith([page]);
+  });
+
+  it('keeps books apart', async () => {
+    const extract = vi.fn(async () => [page]);
+    await loadBookPagesOnce('cache-b', extract, async () => {});
+    await loadBookPagesOnce('cache-c', extract, async () => {});
+    expect(extract).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a failed extraction on the next call', async () => {
+    const extract = vi
+      .fn<() => Promise<BookPage[]>>()
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce([page]);
+    await expect(loadBookPagesOnce('cache-d', extract, async () => {})).rejects.toThrow('boom');
+    expect(await loadBookPagesOnce('cache-d', extract, async () => {})).toEqual([page]);
+    expect(extract).toHaveBeenCalledTimes(2);
+  });
+
+  it('still returns pages when prepare fails, and retries prepare next time', async () => {
+    const extract = vi.fn(async () => [page]);
+    const prepare = vi
+      .fn<(pages: BookPage[]) => Promise<void>>()
+      .mockRejectedValueOnce(new Error('disk'))
+      .mockResolvedValueOnce(undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await loadBookPagesOnce('cache-e', extract, prepare)).toEqual([page]);
+    expect(await loadBookPagesOnce('cache-e', extract, prepare)).toEqual([page]);
+    await loadBookPagesOnce('cache-e', extract, prepare);
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(extract).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });

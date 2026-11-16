@@ -156,3 +156,49 @@ export const pageMarker = (page: BookPage): string =>
 export function formatBookTxt(pages: BookPage[]): string {
   return pages.map((page) => `${pageMarker(page)}\n${page.text}`).join('\n\n');
 }
+
+/** Books whose pages stay cached; the panel remounts often, books change rarely. */
+const MAX_CACHED_BOOKS = 3;
+const pagesCache = new Map<string, Promise<BookPage[]>>();
+const preparedBooks = new Map<string, Promise<void>>();
+
+/**
+ * Extract a book's pages and write its book.txt once per app session. The
+ * notebook unmounts the panel whenever it is hidden or the tab changes, so
+ * this keeps that from re-reading the whole book. A failed extraction or
+ * prepare is forgotten and retried on the next call; a failed prepare is only
+ * logged, since the pages still serve the context window.
+ */
+export function loadBookPagesOnce(
+  bookHash: string,
+  extract: () => Promise<BookPage[]>,
+  prepare: (pages: BookPage[]) => Promise<void>,
+): Promise<BookPage[]> {
+  let pages = pagesCache.get(bookHash);
+  if (!pages) {
+    pages = extract().catch((e) => {
+      pagesCache.delete(bookHash);
+      throw e;
+    });
+    pagesCache.set(bookHash, pages);
+    while (pagesCache.size > MAX_CACHED_BOOKS) {
+      pagesCache.delete(pagesCache.keys().next().value!);
+    }
+  }
+  return pages.then(async (result) => {
+    let prepared = preparedBooks.get(bookHash);
+    if (!prepared) {
+      prepared = prepare(result).catch((e) => {
+        preparedBooks.delete(bookHash);
+        throw e;
+      });
+      preparedBooks.set(bookHash, prepared);
+    }
+    try {
+      await prepared;
+    } catch (e) {
+      console.warn('claudeCode: failed to prepare book', e);
+    }
+    return result;
+  });
+}
