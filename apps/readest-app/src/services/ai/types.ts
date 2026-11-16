@@ -40,6 +40,8 @@ export interface AISettings {
   claudeCliPath?: string;
   claudeModel?: string;
   claudeNotesFolder?: string;
+  /** Set once the fork has switched desktop installs to Claude Code. */
+  claudeCodeDefaulted?: boolean;
 
   spoilerProtection: boolean;
   maxContextChunks: number;

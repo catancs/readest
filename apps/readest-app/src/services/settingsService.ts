@@ -27,6 +27,7 @@ import {
   DEFAULT_VIEW_SETTINGS_CONFIG,
 } from './constants';
 import { DEFAULT_AI_SETTINGS } from './ai/constants';
+import type { AISettings } from './ai/types';
 import { getTargetLang, isCJKEnv } from '@/utils/misc';
 import { safeLoadJSON, safeSaveJSON } from './persistence';
 
@@ -121,6 +122,15 @@ export function migrateLibraryThenSort(settings: SystemSettings): void {
   delete legacy.librarySortBy2;
 }
 
+// Personal fork: desktop installs use the local Claude Code CLI for the AI
+// chat with no setup. Applied once, so a later choice in Settings sticks.
+export function applyClaudeCodeDefault(ai: AISettings, isDesktopApp: boolean): void {
+  if (!isDesktopApp || ai.claudeCodeDefaulted) return;
+  ai.enabled = true;
+  ai.provider = 'claude-code';
+  ai.claudeCodeDefaulted = true;
+}
+
 export async function loadSettings(ctx: Context): Promise<SystemSettings> {
   const defaultSettings: SystemSettings = {
     ...DEFAULT_SYSTEM_SETTINGS,
@@ -165,6 +175,7 @@ export async function loadSettings(ctx: Context): Promise<SystemSettings> {
     ...DEFAULT_AI_SETTINGS,
     ...settings.aiSettings,
   };
+  applyClaudeCodeDefault(settings.aiSettings, !!ctx.isDesktopApp);
 
   settings.localBooksDir = await ctx.fs.getPrefix('Books');
 
