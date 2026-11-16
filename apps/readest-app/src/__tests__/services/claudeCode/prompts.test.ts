@@ -108,6 +108,11 @@ describe('sanitizeFileName', () => {
     expect(sanitizeFileName('a/b: c?')).toBe('ab c');
   });
 
+  it('drops leading dots so the notes file is never hidden', () => {
+    expect(sanitizeFileName('...And Then There Were None')).toBe('And Then There Were None');
+    expect(sanitizeFileName('.')).toBe('Untitled');
+  });
+
   it('falls back to Untitled', () => {
     expect(sanitizeFileName(' /:* ')).toBe('Untitled');
   });

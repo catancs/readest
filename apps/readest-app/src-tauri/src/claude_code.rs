@@ -25,6 +25,8 @@ const STDERR_TAIL_CHARS: usize = 500;
 /// or more are delivered by a separate fetch and can land after the command
 /// resolves, so `Done` must stay small.
 const MAX_ERROR_RESULT_CHARS: usize = 2000;
+/// Front matter line every notes file written by `claude_write_notes` carries.
+const NOTES_TAG: &str = "tags: [reading-notes]";
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -166,7 +168,8 @@ fn find_in_path(name: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-/// Settings override first, then `$PATH`, then the given fallbacks.
+/// Settings override (only if its file name is `name`), then `$PATH`, then
+/// the given fallbacks.
 pub fn resolve_binary(
     name: &str,
     override_path: Option<&str>,
@@ -174,7 +177,8 @@ pub fn resolve_binary(
 ) -> Option<PathBuf> {
     if let Some(p) = override_path.map(str::trim).filter(|p| !p.is_empty()) {
         let p = expand_tilde(p);
-        if p.is_file() {
+        // The override comes from the webview; only accept a binary of the expected name.
+        if p.file_name() == Some(name.as_ref()) && p.is_file() {
             return Some(p);
         }
     }
@@ -270,13 +274,26 @@ fn write_notes(
     header: &str,
     section: &str,
 ) -> Result<String, String> {
-    if file_name.is_empty() || Path::new(file_name).file_name() != Some(file_name.as_ref()) {
+    if !file_name.ends_with(".md")
+        || file_name.starts_with('.')
+        || Path::new(file_name).file_name() != Some(file_name.as_ref())
+    {
         return Err(format!("Invalid notes file name: {file_name}"));
     }
     let folder = expand_tilde(folder);
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let path = folder.join(file_name);
     let is_new = !path.exists();
+    // Never append to a file this feature did not create.
+    if !is_new {
+        let existing = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        if !existing.contains(NOTES_TAG) {
+            return Err(format!(
+                "{} exists and is not a reading notes file.",
+                path.display()
+            ));
+        }
+    }
     let mut file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -466,8 +483,9 @@ pub async fn claude_open_in_cmux<R: Runtime>(
     Ok(())
 }
 
-/// Append a notes section to `<folder>/<file_name>`, writing `header` first
-/// when the file is new. Returns the absolute file path.
+/// Append a notes section to `<folder>/<file_name>` (a non-hidden `.md`
+/// name), writing `header` first when the file is new. An existing file is
+/// only appended to if it is a reading notes file. Returns the absolute path.
 #[tauri::command]
 pub async fn claude_write_notes(
     folder: String,
@@ -602,10 +620,10 @@ mod tests {
     fn resolve_prefers_override() {
         let dir = std::env::temp_dir().join(format!("claude_code_resolve_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let existing = dir.join("claude-bin");
-        std::fs::write(&existing, b"").unwrap();
-        let missing = dir.join("does-not-exist");
         let name = "definitely-not-a-real-binary-xyz";
+        let existing = dir.join(name);
+        std::fs::write(&existing, b"").unwrap();
+        let missing = dir.join("missing").join(name);
 
         assert_eq!(
             resolve_binary(name, Some(existing.to_str().unwrap()), &[]),
@@ -675,11 +693,65 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let folder = dir.join("nested");
         let f = folder.to_str().unwrap().to_string();
-        let p1 = write_notes(&f, "notes.md", "# H\n", "one\n").unwrap();
-        let p2 = write_notes(&f, "notes.md", "# H\n", "two\n").unwrap();
+        let header = "tags: [reading-notes]\n";
+        let p1 = write_notes(&f, "notes.md", header, "one\n").unwrap();
+        let p2 = write_notes(&f, "notes.md", header, "two\n").unwrap();
         assert_eq!(p1, p2);
         assert!(PathBuf::from(&p1).is_absolute());
-        assert_eq!(std::fs::read_to_string(&p1).unwrap(), "# H\none\ntwo\n");
+        assert_eq!(
+            std::fs::read_to_string(&p1).unwrap(),
+            "tags: [reading-notes]\none\ntwo\n"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn write_notes_rejects_bad_names() {
+        let dir = std::env::temp_dir().join(format!("claude_code_names_{}", std::process::id()));
+        let f = dir.to_str().unwrap().to_string();
+        for bad in [
+            "notes.txt",
+            ".bashrc",
+            ".hidden.md",
+            "a/b.md",
+            "../x.md",
+            "",
+            "md",
+        ] {
+            assert!(write_notes(&f, bad, "# H\n", "s\n").is_err(), "{bad}");
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn write_notes_appends_only_to_notes_files() {
+        let dir = std::env::temp_dir().join(format!("claude_code_foreign_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.to_str().unwrap().to_string();
+        let foreign = dir.join("Other.md");
+        std::fs::write(&foreign, "# Not mine\n").unwrap();
+        assert!(write_notes(&f, "Other.md", "H", "s\n").is_err());
+        assert_eq!(std::fs::read_to_string(&foreign).unwrap(), "# Not mine\n");
+
+        let ours = dir.join("Ours.md");
+        std::fs::write(&ours, "---\ntags: [reading-notes]\n---\n").unwrap();
+        assert!(write_notes(&f, "Ours.md", "H", "s\n").is_ok());
+        assert!(std::fs::read_to_string(&ours).unwrap().ends_with("s\n"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn resolve_ignores_override_with_other_name() {
+        let dir = std::env::temp_dir().join(format!("claude_code_override_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let other = dir.join("sh");
+        std::fs::write(&other, b"").unwrap();
+        let name = "definitely-not-a-real-binary-xyz";
+        assert_eq!(
+            resolve_binary(name, Some(other.to_str().unwrap()), &[]),
+            None
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 

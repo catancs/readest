@@ -67,7 +67,8 @@ export const sanitizeFileName = (title: string): string => {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 120)
-    .trim();
+    .trim()
+    .replace(/^[.\s]+/, '');
   return name || 'Untitled';
 };
 
