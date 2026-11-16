@@ -30,6 +30,7 @@ import { useEnv } from '@/context/EnvContext';
 import { isTauriAppPlatform } from '@/services/environment';
 import type { AppService } from '@/types/system';
 import { ReedyAssistant } from '@/services/reedy/ui/ReedyAssistant';
+import { isClaudeCodeChatActive } from '@/services/claudeCode/panel';
 import ClaudeCodeAssistant from './ClaudeCodeAssistant';
 import type { ReadingContextSnapshot } from '@/services/reedy/tools/builtins/types';
 
@@ -294,12 +295,7 @@ const AIAssistant = ({ bookKey }: AIAssistantProps) => {
   const getBookData = useBookDataStore((s) => s.getBookData);
   const bookData = getBookData(bookKey);
 
-  if (
-    settings?.aiSettings?.enabled &&
-    settings.aiSettings.provider === 'claude-code' &&
-    isTauriAppPlatform() &&
-    !appService?.isMobile
-  )
+  if (isClaudeCodeChatActive(settings?.aiSettings, !!appService?.isMobile))
     return <ClaudeCodeAssistant bookKey={bookKey} />;
 
   const reedyRuntime = settings?.aiSettings?.reedy?.runtime ?? 'mvp';

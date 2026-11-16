@@ -24,6 +24,7 @@ import {
   flushNotebookDocument,
   useNotebookDocumentCoordinator,
 } from '../../hooks/useNotebookDocumentCoordinator';
+import { isClaudeCodeChatActive } from '@/services/claudeCode/panel';
 import AIAssistant from './AIAssistant';
 import NotebookHeader from './Header';
 import NotebookEditor from './NotebookEditor';
@@ -269,11 +270,12 @@ const Notebook: React.FC = () => {
         </div>
         {notebookActiveTab === 'ai' ? (
           <div className='flex min-h-0 flex-1 flex-col'>
-            {/* Claude Code switches conversations itself so creating one mid-turn keeps the stream. */}
+            {/* Claude Code switches conversations itself so creating one mid-turn keeps the
+                stream; it still remounts per book so pages and book.txt follow the book. */}
             <AIAssistant
               key={
-                settings?.aiSettings?.provider === 'claude-code'
-                  ? 'claude-code'
+                isClaudeCodeChatActive(settings?.aiSettings, appService?.isMobile === true)
+                  ? `claude-code-${sideBarBookKey}`
                   : (activeConversationId ?? 'new')
               }
               bookKey={sideBarBookKey}

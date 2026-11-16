@@ -24,6 +24,7 @@ import {
   type ClaudeStatus,
 } from '@/services/claudeCode/ClaudeCodeChatAdapter';
 import type { BookPage } from '@/services/claudeCode/types';
+import { initialThreadKey, nextThreadKey } from '@/services/claudeCode/panel';
 import { convertToExportedMessages } from './AIAssistant';
 
 interface ClaudeCodeAssistantProps {
@@ -60,7 +61,7 @@ const ClaudeCodeAssistant = ({ bookKey }: ClaudeCodeAssistantProps) => {
   // True while this panel creates a conversation, so the switch it causes
   // does not remount the running thread.
   const creatingRef = useRef(false);
-  const [threadKey, setThreadKey] = useState(activeConversationId ?? 'new');
+  const [threadKey, setThreadKey] = useState(() => initialThreadKey(activeConversationId));
 
   // Session ids live on the conversation records; make sure they are loaded.
   useEffect(() => {
@@ -73,8 +74,8 @@ const ClaudeCodeAssistant = ({ bookKey }: ClaudeCodeAssistantProps) => {
     () =>
       useAIChatStore.subscribe((state, prev) => {
         if (state.activeConversationId === prev.activeConversationId) return;
-        if (creatingRef.current) return;
-        setThreadKey(state.activeConversationId ?? 'new');
+        const creating = creatingRef.current;
+        setThreadKey((current) => nextThreadKey(current, state.activeConversationId, creating));
       }),
     [],
   );
@@ -171,7 +172,7 @@ const ClaudeCodeAssistant = ({ bookKey }: ClaudeCodeAssistantProps) => {
 
   return (
     <ClaudeCodeChat
-      key={threadKey}
+      key={threadKey.key}
       bookKey={bookKey}
       adapter={adapter}
       selectionRef={selectionRef}
