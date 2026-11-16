@@ -34,6 +34,8 @@ export const DEFAULT_AI_SETTINGS: AISettings = {
   openrouterModel: '',
   openrouterEmbeddingModel: '',
 
+  claudeNotesFolder: '~/Documents/Reading Notes',
+
   spoilerProtection: true,
   maxContextChunks: 10,
   indexingMode: 'on-demand',

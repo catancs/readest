@@ -19,6 +19,10 @@ export function getAIProvider(settings: AISettings): AIProvider {
         throw new Error('API key required for OpenRouter');
       }
       return new OpenRouterProvider(settings);
+    case 'claude-code':
+      throw new Error(
+        'Claude Code provider has no embedding/chat model; it is used only in the AI chat panel',
+      );
     default:
       throw new Error(`Unknown provider: ${settings.provider}`);
   }

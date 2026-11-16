@@ -15,6 +15,11 @@ interface AIChatState {
   addMessage: (message: Omit<AIMessage, 'id' | 'createdAt'>) => Promise<void>;
   deleteConversation: (id: string) => Promise<void>;
   renameConversation: (id: string, title: string) => Promise<void>;
+  updateClaudeSession: (
+    id: string,
+    sessionId: string | undefined,
+    sentPages: number[],
+  ) => Promise<void>;
   clearActiveConversation: () => void;
 }
 
@@ -131,6 +136,15 @@ export const useAIChatStore = create<AIChatState>((set, get) => ({
       const conversations = await aiStore.getConversations(currentBookHash);
       set({ conversations });
     }
+  },
+
+  updateClaudeSession: async (id: string, sessionId: string | undefined, sentPages: number[]) => {
+    await aiStore.updateConversationClaude(id, sessionId, sentPages);
+    set((state) => ({
+      conversations: state.conversations.map((c) =>
+        c.id === id ? { ...c, claudeSessionId: sessionId, claudeSentPages: sentPages } : c,
+      ),
+    }));
   },
 
   clearActiveConversation: () => {

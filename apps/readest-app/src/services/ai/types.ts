@@ -1,6 +1,6 @@
 import type { LanguageModel, EmbeddingModel } from 'ai';
 
-export type AIProviderName = 'ollama' | 'ai-gateway' | 'openrouter';
+export type AIProviderName = 'ollama' | 'ai-gateway' | 'openrouter' | 'claude-code';
 
 export interface AIProvider {
   id: AIProviderName;
@@ -33,6 +33,13 @@ export interface AISettings {
   openrouterBaseUrl?: string;
   openrouterModel?: string;
   openrouterEmbeddingModel?: string;
+
+  // Claude Code (local `claude` CLI, desktop only). Chat panel only: it has
+  // no embedding model. Empty CLI path means auto-detect; empty model means
+  // the CLI default.
+  claudeCliPath?: string;
+  claudeModel?: string;
+  claudeNotesFolder?: string;
 
   spoilerProtection: boolean;
   maxContextChunks: number;
@@ -103,6 +110,10 @@ export interface AIConversation {
   title: string;
   createdAt: number;
   updatedAt: number;
+  // Claude Code provider: CLI session to `--resume`, and book pages already
+  // sent to that session.
+  claudeSessionId?: string;
+  claudeSentPages?: number[];
 }
 
 // single message in an AI conversation

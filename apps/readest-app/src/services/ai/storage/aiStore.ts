@@ -421,6 +421,31 @@ class AIStore {
     });
   }
 
+  async updateConversationClaude(
+    id: string,
+    sessionId: string | undefined,
+    sentPages: number[],
+  ): Promise<void> {
+    const db = await this.openDB();
+    const conversation = await new Promise<AIConversation | undefined>((resolve, reject) => {
+      const req = db
+        .transaction(CONVERSATIONS_STORE, 'readonly')
+        .objectStore(CONVERSATIONS_STORE)
+        .get(id);
+      req.onsuccess = () => resolve(req.result as AIConversation | undefined);
+      req.onerror = () => {
+        aiLogger.store.error('updateConversationClaude', req.error?.message || 'TX error');
+        reject(req.error);
+      };
+    });
+    if (!conversation) return;
+    await this.saveConversation({
+      ...conversation,
+      claudeSessionId: sessionId,
+      claudeSentPages: sentPages,
+    });
+  }
+
   async saveMessage(message: AIMessage): Promise<void> {
     const db = await this.openDB();
     return new Promise((resolve, reject) => {

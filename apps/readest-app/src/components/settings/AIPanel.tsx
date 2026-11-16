@@ -100,6 +100,14 @@ const AIPanel: React.FC = () => {
   const [openrouterFetchingModels, setOpenrouterFetchingModels] = useState(false);
   const [openrouterModelsError, setOpenrouterModelsError] = useState('');
 
+  // ---- Claude Code (local CLI, desktop only) state ----
+  const claudeCodeAvailable = isTauriAppPlatform() && !appService?.isMobile;
+  const [claudeCliPath, setClaudeCliPath] = useState(aiSettings.claudeCliPath ?? '');
+  const [claudeModel, setClaudeModel] = useState(aiSettings.claudeModel ?? '');
+  const [claudeNotesFolder, setClaudeNotesFolder] = useState(
+    aiSettings.claudeNotesFolder ?? DEFAULT_AI_SETTINGS.claudeNotesFolder ?? '',
+  );
+
   const savedCustomModel = aiSettings.aiGatewayCustomModel ?? '';
   const savedModel = aiSettings.aiGatewayModel ?? DEFAULT_AI_SETTINGS.aiGatewayModel ?? '';
   const isCustomModelSaved = savedCustomModel.length > 0;
@@ -288,6 +296,31 @@ const AIPanel: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openrouterEmbeddingModel]);
 
+  // ---- Claude Code save effects ----
+  useEffect(() => {
+    if (!isMounted.current) return;
+    if (claudeCliPath !== (aiSettings.claudeCliPath ?? '')) {
+      saveAiSetting('claudeCliPath', claudeCliPath);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claudeCliPath]);
+
+  useEffect(() => {
+    if (!isMounted.current) return;
+    if (claudeModel !== (aiSettings.claudeModel ?? '')) {
+      saveAiSetting('claudeModel', claudeModel);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claudeModel]);
+
+  useEffect(() => {
+    if (!isMounted.current) return;
+    if (claudeNotesFolder !== (aiSettings.claudeNotesFolder ?? '')) {
+      saveAiSetting('claudeNotesFolder', claudeNotesFolder);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claudeNotesFolder]);
+
   // Get the effective model ID to use (either selected or custom)
   const getEffectiveModelId = useCallback(() => {
     if (selectedModel === CUSTOM_MODEL_VALUE && customModelStatus === 'valid') {
@@ -364,7 +397,8 @@ const AIPanel: React.FC = () => {
   };
 
   const handleTestConnection = async () => {
-    if (!enabled) return;
+    // Claude Code has no HTTP endpoint to health-check.
+    if (!enabled || provider === 'claude-code') return;
     setConnectionStatus('testing');
     setErrorMessage('');
 
@@ -444,6 +478,18 @@ const AIPanel: React.FC = () => {
             disabled={!enabled}
           />
         </SettingsRow>
+        {claudeCodeAvailable && (
+          <SettingsRow label={_('Claude Code (local CLI)')} asLabel>
+            <input
+              type='radio'
+              name='ai-provider'
+              className='radio'
+              checked={provider === 'claude-code'}
+              onChange={() => setProvider('claude-code')}
+              disabled={!enabled}
+            />
+          </SettingsRow>
+        )}
       </BoxedList>
 
       {provider === 'ollama' && (
@@ -742,6 +788,53 @@ const AIPanel: React.FC = () => {
         </BoxedList>
       )}
 
+      {provider === 'claude-code' && claudeCodeAvailable && (
+        <BoxedList
+          title={_('Claude Code Configuration')}
+          description={_(
+            'Uses the claude command line tool installed on this computer and your existing Claude login. Leave a field blank to use the default.',
+          )}
+          className={disabledSection}
+        >
+          <div className='flex flex-col gap-2 pe-4 py-3'>
+            <SettingLabel>{_('CLI Path')}</SettingLabel>
+            <input
+              type='text'
+              className='input input-sm w-full'
+              value={claudeCliPath}
+              onChange={(e) => setClaudeCliPath(e.target.value)}
+              placeholder={_('auto')}
+              disabled={!enabled}
+              autoComplete='off'
+            />
+          </div>
+          <div className='flex flex-col gap-2 pe-4 py-3'>
+            <SettingLabel>{_('Chat Model')}</SettingLabel>
+            <input
+              type='text'
+              className='input input-sm w-full'
+              value={claudeModel}
+              onChange={(e) => setClaudeModel(e.target.value)}
+              placeholder={_('default')}
+              disabled={!enabled}
+              autoComplete='off'
+            />
+          </div>
+          <div className='flex flex-col gap-2 pe-4 py-3'>
+            <SettingLabel>{_('Notes Folder')}</SettingLabel>
+            <input
+              type='text'
+              className='input input-sm w-full'
+              value={claudeNotesFolder}
+              onChange={(e) => setClaudeNotesFolder(e.target.value)}
+              placeholder={DEFAULT_AI_SETTINGS.claudeNotesFolder}
+              disabled={!enabled}
+              autoComplete='off'
+            />
+          </div>
+        </BoxedList>
+      )}
+
       <BoxedList
         title={_('Reedy Retrieval (Beta)')}
         className={disabledSection}
@@ -809,31 +902,33 @@ const AIPanel: React.FC = () => {
         </div>
       </BoxedList>
 
-      <BoxedList title={_('Connection')} className={disabledSection}>
-        <div className='flex min-h-14 items-center justify-between gap-3 pe-4'>
-          <button
-            className='btn btn-outline btn-sm'
-            onClick={handleTestConnection}
-            disabled={!enabled || connectionStatus === 'testing'}
-          >
-            {_('Test Connection')}
-          </button>
-          <div>
-            {connectionStatus === 'success' && (
-              <span className='text-success flex items-center gap-1 text-sm'>
-                <PiCheckCircle className='size-4 shrink-0' />
-                {_('Connected')}
-              </span>
-            )}
-            {connectionStatus === 'error' && (
-              <span className='text-error flex items-center gap-1 text-sm'>
-                <PiWarningCircle className='size-4 shrink-0' />
-                {errorMessage || _('Failed')}
-              </span>
-            )}
+      {provider !== 'claude-code' && (
+        <BoxedList title={_('Connection')} className={disabledSection}>
+          <div className='flex min-h-14 items-center justify-between gap-3 pe-4'>
+            <button
+              className='btn btn-outline btn-sm'
+              onClick={handleTestConnection}
+              disabled={!enabled || connectionStatus === 'testing'}
+            >
+              {_('Test Connection')}
+            </button>
+            <div>
+              {connectionStatus === 'success' && (
+                <span className='text-success flex items-center gap-1 text-sm'>
+                  <PiCheckCircle className='size-4 shrink-0' />
+                  {_('Connected')}
+                </span>
+              )}
+              {connectionStatus === 'error' && (
+                <span className='text-error flex items-center gap-1 text-sm'>
+                  <PiWarningCircle className='size-4 shrink-0' />
+                  {errorMessage || _('Failed')}
+                </span>
+              )}
+            </div>
           </div>
-        </div>
-      </BoxedList>
+        </BoxedList>
+      )}
     </div>
   );
 };
