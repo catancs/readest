@@ -1,3 +1,5 @@
+> **This is my personal fork of [Readest](https://github.com/readest/readest).** I read a lot of dense books and kept alt-tabbing to ask Claude about a paragraph, so I wired [Claude Code](https://docs.anthropic.com/en/docs/claude-code) into the reader. Select text and hit *Ask Claude* (or open *AI Chat* in the header), and a chat docks beside the book. It runs your local `claude` CLI headless, with the current chapter around your reading position as context, so it answers about the page you're on and not the whole book at once. A conversation can be turned into notes, or reopened as a full Claude Code session. I also hid a few controls I never use (bookmarks, translation, read aloud). Everything else is upstream Readest, AGPL-3.0 like the original. The fork's changes are the `feat(claude)` / `fix(claude)` / `chore(fork)` commits on `main`.
+
 <div align="center">
   <a href="https://readest.com?utm_source=github&utm_medium=referral&utm_campaign=readme" target="_blank">
     <img src="https://github.com/readest/readest/blob/main/apps/readest-app/src-tauri/icons/icon.png?raw=true" alt="Readest Logo" width="20%" />
